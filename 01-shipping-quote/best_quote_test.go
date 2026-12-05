@@ -200,3 +200,30 @@ func TestBestQuoteAlreadyExpired(t *testing.T) {
 		t.Fatalf("error = %v, calls = %d, want context.DeadlineExceeded and 0 calls", got.err, calls.Load())
 	}
 }
+
+func TestBestQuoteCancelWithSuccessfulQuotes(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	started := make(chan struct{}, 2)
+
+	carrier := carrierFunc(
+		func(ctx context.Context, _ string, _ int) (int, error) {
+			started <- struct{}{}
+			<-ctx.Done()
+			return 18_000, nil
+		},
+	)
+
+	done := startBestQuote(ctx, []Carrier{carrier, carrier})
+
+	awaitQuoteTestEvent(t, started)
+	awaitQuoteTestEvent(t, started)
+
+	cancel()
+
+	got := awaitQuoteTestEvent(t, done)
+	if !errors.Is(got.err, context.Canceled) {
+		t.Fatalf("got %v, want context.Canceled", got.err)
+	}
+}

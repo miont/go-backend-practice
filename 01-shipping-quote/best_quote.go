@@ -18,8 +18,6 @@ type BestQuoteResult struct {
 }
 
 func BestQuote(ctx context.Context, carriers []Carrier, zone string, weightGrams int) (int, error) {
-	// TODO: Implement the contract in 02-best-quote.md.
-
 	// Create channels
 	tasksChan := make(chan Carrier)
 	pricesChan := make(chan int)
@@ -28,26 +26,25 @@ func BestQuote(ctx context.Context, carriers []Carrier, zone string, weightGrams
 	// Start goroutines
 	var wg sync.WaitGroup
 	for range 2 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			worker(ctx, tasksChan, pricesChan, zone, weightGrams)
-		}()
-		// TODO use wg.Go
+		})
 	}
 
 	var result BestQuoteResult
 	go func() {
 		defer close(aggDone)
-		result = aggregator(ctx, pricesChan)
+		result = aggregator(pricesChan)
 	}()
 
 	// Send carries to task channel
+sendTasks:
 	for _, carrier := range carriers {
-		if ctx.Err() != nil {
-			break
+		select {
+		case <-ctx.Done():
+			break sendTasks
+		case tasksChan <- carrier:
 		}
-		tasksChan <- carrier
 	}
 	close(tasksChan)
 
@@ -72,7 +69,7 @@ func BestQuote(ctx context.Context, carriers []Carrier, zone string, weightGrams
 func worker(ctx context.Context, tasksChan <-chan Carrier, pricesChan chan<- int, zone string, weightGrams int) {
 	for carrier := range tasksChan {
 		if ctx.Err() != nil {
-			break
+			return
 		}
 		price, err := carrier.Quote(ctx, zone, weightGrams)
 		if err == nil {
@@ -81,13 +78,10 @@ func worker(ctx context.Context, tasksChan <-chan Carrier, pricesChan chan<- int
 	}
 }
 
-func aggregator(ctx context.Context, pricesChan <-chan int) BestQuoteResult {
+func aggregator(pricesChan <-chan int) BestQuoteResult {
 	result := BestQuoteResult{}
 
 	for price := range pricesChan {
-		if ctx.Err() != nil {
-			break
-		}
 		if result.hasResult {
 			result.minPrice = min(result.minPrice, price)
 		} else {
