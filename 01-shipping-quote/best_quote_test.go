@@ -1,5 +1,3 @@
-//go:build week2
-
 package main
 
 import (
