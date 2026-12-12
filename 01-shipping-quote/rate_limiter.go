@@ -41,8 +41,10 @@ func (rl *RateLimiter) Allow(clientID string, now time.Time) bool {
 	defer clientState.mu.Unlock()
 
 	// Refill tokens
-	clientState.tokens += min(now.Sub(clientState.lastUpdated).Seconds()*rl.rate, float64(rl.capacity))
-	clientState.lastUpdated = now
+	if now.After(clientState.lastUpdated) {
+		clientState.tokens += min(now.Sub(clientState.lastUpdated).Seconds()*rl.rate, float64(rl.capacity))
+		clientState.lastUpdated = now
+	}
 
 	// Check if there is one whole token
 	if clientState.tokens >= 1 {
