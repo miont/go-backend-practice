@@ -111,3 +111,18 @@ func TestRateLimiterOutOfOrderTimestamp(t *testing.T) {
 	expectAllowedCount(t, limiter, "a", now.Add(750*time.Millisecond), 1, 0)
 	expectAllowedCount(t, limiter, "a", now.Add(time.Second), 1, 1)
 }
+
+func TestRateLimiterPartialBucket(t *testing.T) {
+	limiter := NewRateLimiter(2, 5)
+	now := time.Unix(0, 0)
+
+	// В корзине остаётся 4 токена.
+	expectAllowedCount(t, limiter, "a", now, 1, 1)
+
+	// После длительной паузы доступно максимум 5.
+	expectAllowedCount(
+		t, limiter, "a",
+		now.Add(10*time.Second),
+		10, 5,
+	)
+}
