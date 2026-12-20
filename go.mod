@@ -1,3 +1,3 @@
 module example.com/go-backend-practice
 
-go 1.25
+go 1.27
