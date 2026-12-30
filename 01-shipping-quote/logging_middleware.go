@@ -7,47 +7,44 @@ import (
 )
 
 func LoggingMiddleware(logger *slog.Logger, next http.Handler) http.Handler {
-	return LoggingMiddlewareHandler{logger: logger, next: next}
+	return loggingMiddlewareHandler{logger: logger, next: next}
 }
 
-type LoggingMiddlewareHandler struct {
+type loggingMiddlewareHandler struct {
 	logger *slog.Logger
 	next   http.Handler
 }
 
-type WrappedResponseWriter struct {
-	responseWriter http.ResponseWriter
-	status         int
-	bytesWritten   int
+type wrappedResponseWriter struct {
+	http.ResponseWriter
+	status       int
+	bytesWritten int
 }
 
-func wrap(w http.ResponseWriter) *WrappedResponseWriter {
-	return &WrappedResponseWriter{responseWriter: w}
+func wrapResponseWriter(w http.ResponseWriter) *wrappedResponseWriter {
+	return &wrappedResponseWriter{ResponseWriter: w}
 }
 
-func (w *WrappedResponseWriter) Header() http.Header {
-	return w.responseWriter.Header()
-}
-
-func (w *WrappedResponseWriter) Write(data []byte) (int, error) {
+func (w *wrappedResponseWriter) Write(data []byte) (int, error) {
 	if w.status == 0 {
 		w.status = http.StatusOK
 	}
-	n, err := w.responseWriter.Write(data)
+	n, err := w.ResponseWriter.Write(data)
 	w.bytesWritten += n
 	return n, err
 }
 
-func (w *WrappedResponseWriter) WriteHeader(statusCode int) {
-	if w.status == 0 {
-		w.status = statusCode
+func (w *wrappedResponseWriter) WriteHeader(statusCode int) {
+	if w.status != 0 {
+		return
 	}
-	w.responseWriter.WriteHeader(statusCode)
+	w.status = statusCode
+	w.ResponseWriter.WriteHeader(statusCode)
 }
 
-func (m LoggingMiddlewareHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (m loggingMiddlewareHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
-	wrw := wrap(w)
+	wrw := wrapResponseWriter(w)
 
 	start := time.Now()
 	m.next.ServeHTTP(wrw, r)
@@ -68,15 +65,15 @@ func (m LoggingMiddlewareHandler) ServeHTTP(w http.ResponseWriter, r *http.Reque
 		level = slog.LevelWarn
 	}
 
-	duration_ms := elapsed.Milliseconds()
+	durationMS := elapsed.Milliseconds()
 
 	m.logger.Log(
 		ctx, level, "http_request_completed",
 		"request_id", requestId,
-		"method", "POST",
+		"method", r.Method,
 		"path", r.URL.Path,
 		"status", status,
-		"duration_ms", duration_ms,
+		"duration_ms", durationMS,
 		"bytes_written", wrw.bytesWritten,
 	)
 }

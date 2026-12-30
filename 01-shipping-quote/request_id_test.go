@@ -57,3 +57,15 @@ func TestWeek5RequestID(t *testing.T) {
 		})
 	}
 }
+
+func TestForeignContextKey(t *testing.T) {
+	ctx := context.WithValue(
+		context.Background(),
+		"requestID",
+		"foreign",
+	)
+
+	if got := RequestIDFromContext(ctx); got != "" {
+		t.Errorf("unexpected ID: %q", got)
+	}
+}

@@ -22,28 +22,7 @@ func (lc *LoggingCarrier) Quote(ctx context.Context, zone string, weightGrams in
 	priceKopecks, err := lc.carrier.Quote(ctx, zone, weightGrams)
 	elapsed := time.Since(start)
 
-	var result string
-	var level slog.Level
-
-	if err == nil {
-		result = "success"
-		level = slog.LevelInfo
-	} else if errors.Is(err, ErrTemporary) {
-		result = "temporary_error"
-		level = slog.LevelWarn
-	} else if errors.Is(err, ErrPermanent) {
-		result = "permanent_error"
-		level = slog.LevelError
-	} else if errors.Is(err, context.Canceled) {
-		result = "canceled"
-		level = slog.LevelInfo
-	} else if errors.Is(err, context.DeadlineExceeded) {
-		result = "timeout"
-		level = slog.LevelWarn
-	} else {
-		result = "unknown_error"
-		level = slog.LevelError
-	}
+	result, level := classifyError(err)
 
 	attrs := []slog.Attr{
 		slog.String("request_id", RequestIDFromContext(ctx)),
@@ -52,11 +31,31 @@ func (lc *LoggingCarrier) Quote(ctx context.Context, zone string, weightGrams in
 		slog.String("result", result),
 	}
 
-	if result == "success" {
-		attrs = append(attrs, slog.Int("price_kopecks", priceKopecks))
+	if err == nil {
+		attrs = append(attrs,
+			slog.Int("price_kopecks", priceKopecks),
+		)
 	}
 
 	lc.logger.LogAttrs(ctx, level, "carrier_quote_completed", attrs...)
 
 	return priceKopecks, err
+}
+
+func classifyError(err error) (string, slog.Level) {
+	switch {
+	case err == nil:
+		return "success", slog.LevelInfo
+	case errors.Is(err, ErrTemporary):
+		return "temporary_error", slog.LevelWarn
+	case errors.Is(err, ErrPermanent):
+		return "permanent_error", slog.LevelError
+	case errors.Is(err, context.Canceled):
+		return "canceled", slog.LevelInfo
+	case errors.Is(err, context.DeadlineExceeded):
+		return "timeout", slog.LevelWarn
+	default:
+		return "unknown_error", slog.LevelError
+
+	}
 }
