@@ -9,8 +9,11 @@ import (
 )
 
 func routes() http.Handler {
+	metrics := QuoteMetrics{}
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/shipping/quote", quoteHandler)
+	mux.Handle("/metrics", &metrics)
 	return mux
 }
 
